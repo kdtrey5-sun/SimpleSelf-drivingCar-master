@@ -67,17 +67,40 @@ echo "  SRQ2.2: 批量与缓冲区是否弱交互? (ANOVA η²)"
 echo "=========================================================================="
 echo ""
 
+if [ "$#" -gt 0 ]; then
+  echo "[CLI] Detected buffer size args: $*"
+  echo "[CLI] Will run ONLY these buffer sizes (still sweeping default BATCH_SIZES)."
+  echo ""
+fi
+
 # 运行 Chapter 4 训练
-$PYTHON -u DQN_CAR_v5_Chapter4.py
+echo "[Run] PWD=$(pwd)"
+echo "[Run] PYTHON=$PYTHON"
+if [ ! -f "DQN_CAR_v5_Chapter4.py" ]; then
+  echo "[FATAL] DQN_CAR_v5_Chapter4.py not found in $(pwd)" >&2
+  exit 1
+fi
+echo "[Run] Command: $PYTHON -u DQN_CAR_v5_Chapter4.py $*"
+
+set +e
+$PYTHON -u DQN_CAR_v5_Chapter4.py "$@"
+RET=$?
+set -e
+
+echo "[Run] Python exit code: $RET"
+if [ $RET -ne 0 ]; then
+  exit $RET
+fi
 
 echo ""
 echo "===== Job finished at $(date) ====="
 echo ""
 echo "输出文件位置:"
-echo "  - 原始数据: v5_faster/v5_exp_data/replay_grid/rb133k/grid_summary.csv"
-echo "  - 分析结果: v5_faster/v5_exp_data/replay_grid/rb133k/rq2_analysis/rq2_analysis_results.csv"
+echo "  - 原始数据: v5_exp_data/chapter4/rb133k/grid_summary.csv"
+echo "  - 分析结果: v5_exp_data/chapter4/rb133k/rq2_analysis/rq2_analysis_results.csv"
 echo ""
-echo "下一步: 检查数据完整性"
-echo "  python validate_rq2_data.py v5_faster/v5_exp_data/replay_grid/rb133k/grid_summary.csv"
+echo "下一步: 可视化分析"
+echo "  sbatch run_plot_chapter4.job rb133k"
+echo "  或手动运行: python plot_chapter4.py --csv v5_exp_data/chapter4/rb133k/grid_summary.csv"
 echo ""
 echo "提示：如仍排队久，可再降 --cpus-per-task / --mem 或使用 --array 拆分。"

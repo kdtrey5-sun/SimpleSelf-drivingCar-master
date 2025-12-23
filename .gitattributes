@@ -1,9 +1,11 @@
-# Large files policy
-# If you decide to use Git LFS (note: default GitHub LFS free quota is ~1GB storage + 1GB bandwidth/month),
-# you can uncomment the lines below to track model artifacts. Given this repo's size, ignoring *.pt is safer.
-#
-# *.pt filter=lfs diff=lfs merge=lfs -text
-# *.pth filter=lfs diff=lfs merge=lfs -text
-# *.onnx filter=lfs diff=lfs merge=lfs -text
-# *.ckpt filter=lfs diff=lfs merge=lfs -text
-
+# Git LFS 配置 - 大文件追踪
+*.out filter=lfs diff=lfs merge=lfs -text
+*.err filter=lfs diff=lfs merge=lfs -text
+*.csv filter=lfs diff=lfs merge=lfs -text
+*.txt filter=lfs diff=lfs merge=lfs -text
+*.png filter=lfs diff=lfs merge=lfs -text
+*.jpg filter=lfs diff=lfs merge=lfs -text
+*.gif filter=lfs diff=lfs merge=lfs -text
+*.npz filter=lfs diff=lfs merge=lfs -text
+*.h5 filter=lfs diff=lfs merge=lfs -text
+*.pkl filter=lfs diff=lfs merge=lfs -text

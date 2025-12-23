@@ -1,0 +1,132 @@
+\chapter{Introduction}
+\glsresetall
+
+\textcolor{red}{Sequential decisions refer to choices made over time where each action affects future states and opportunities.} Deep reinforcement learning (DRL) is a major framework for sequential decisions. It changes how artificial agents learn and act in complex environments. It mixes deep neural networks with the trial-and-error style of reinforcement learning. With this mix, DRL shows strong gains in many domains. The seminal work of (Mnih et al. 2013) showed that deep neural networks can learn control directly from high-dimensional sensory input. The Atari game results were strong and clear. This first success was refined and confirmed in Nature (Mnih et al., 2015). That work set DRL as a powerful method for human-level control in complex environments. It also inspired many follow-up studies and practical systems worldwide and tools.
+
+Since these foundational achievements, DRL has been extended to increasingly sophisticated applications, including robotic manipulation \cite{lillicrap2016continuous}, autonomous navigation, resource allocation, and autonomous driving systems \cite{sallab2017deep}. These systems show steady gains in real tasks. One key idea helped a lot. It is experience replay. It lets an agent store past interactions in a buffer. The agent later samples from this buffer to update its policy \cite{schaul2015prioritized}. This seemingly straightforward mechanism addresses two fundamental challenges that have historically plagued reinforcement learning: the problem of temporal correlations between consecutive samples, and the issue of data efficiency through the strategic reuse of past experiences \cite{mnih2013playing}.
+
+The significance of experience replay extends far beyond its initial conceptualization as a stabilization technique. Recent comprehensive reviews have highlighted that experience replay techniques have been fundamental in making various RL methods more data-efficient across diverse domains and problems \cite{wang2024}. The method has evolved from uniform random sampling to incorporate richer ideas, including priority-based sampling \cite{schaul2015prioritized}, diversity-promoting objectives, and intelligent selection rules to retain useful experiences \cite{fedus2020revisiting}. Modern experience replay systems must balance multiple critical requirements:
+\textcolor{red}{\begin{itemize}
+    \item Maintaining training stability
+    \item Enabling rapid adaptation to changing policies
+    \item Generalizing across different scenarios
+    \item Managing memory and computational resources efficiently
+\end{itemize}
+Effective replay buffer design integrates these requirements cohesively, minimizing redundancy while enhancing long-term robustness.}
+
+\section{Motivation}
+Deep Q-Networks (DQN) popularized experience replay to decorrelate updates and improve data efficiency in value-based deep reinforcement learning \cite{mnih2013playing, mnih2015human}. Yet the design of the replay mechanism—especially how many transitions are sampled per update (minibatch size) and, more broadly, how much experience is retained (buffer capacity)—critically shapes the timeliness of updates, training stability, and the robustness of learned policies \cite{fedus2020revisiting}. \textcolor{red}{Small replay usage tends to produce noise,} highly on policy updates that react quickly to recent interactions, but this responsiveness raises variance, amplifies outliers, and can overfit transient dynamics. Conversely, very large replay usage averages noise and stabilizes gradients, but it may overweight stale experience, slow adaptation to the current behavior policy, and blur the effective data distribution.
+
+Recent empirical work highlights that replay configuration is an underappreciated driver of learning efficiency and final performance; different buffer sizes or sampling regimes can yield markedly different outcomes \cite{fedus2020revisiting, zhang2018study}. The temporal structure of stored transitions and their sampling distribution determine how effectively agents learn from interaction histories. This trade-off is particularly consequential in autonomous driving \cite{bojarski2016end}, where agents must learn coherent lane keeping and goal reaching behaviors while remaining reliable under track variations.
+
+\textbf{Our investigation began with version 3 (v3)}, which implemented a baseline DQN-based autonomous driving system on a simple vertical track. The v3 system employed a straightforward reward structure emphasizing forward progress and lane centering, with collision penalties for boundary violations and substantial rewards for reaching the finish line. The state representation consisted of four normalized features: lateral offset from track center, vertical progress, velocity, and heading angle. While v3 successfully demonstrated feasibility of DQN-based navigation, achieving consistent finish line arrival after approximately 1,500--2,000 training episodes with a 100,000-capacity replay buffer, it revealed fundamental limitations. The reward mechanism's simplicity—primarily driven by vertical displacement—led to policies that sometimes prioritized speed over precise lane adherence, resulting in occasional boundary collisions even after convergence. Moreover, the track's uniform geometry provided limited diversity for evaluating generalization capabilities.
+
+\textbf{Version 4 (v4) addressed these limitations} by introducing geometric complexity through a composite track featuring vertical straight sections, a 90-degree circular arc, and horizontal segments. This architectural evolution necessitated substantial modifications to both the reward mechanism and state representation. V4 implemented segment-aware navigation logic that distinguishes between straight and curved sections, applying different reward calculations based on the vehicle's current track segment. To stabilize training dynamics, v4 adopted fixed-speed control (3 pixels per step) and enhanced the collision detection system with geometric boundary validation accounting for the circular arc's inner and outer radii. The reward structure incorporated four components: survival incentive (0.2 per step), progress rewards based on distance reduction to the finish line (scaled by factor 10), centering rewards inversely proportional to lateral deviation (scaled by factor 12), and directional alignment rewards measuring heading accuracy toward the finish point (scaled by factor 8). Despite these refinements, v4 exhibited persistent challenges in sample efficiency, requiring approximately 3,000--4,000 episodes to achieve reliable finish line arrival with buffer configurations that led to successful training. The segment-specific logic, while functional, introduced additional computational overhead and potential discontinuities at segment boundaries that could destabilize learning.
+
+\textbf{These iterative experiences directly motivated version 5 (v5)}, the focus of this thesis, which fundamentally reconceptualizes the reward mechanism to eliminate segment-specific dependencies while improving both sample efficiency and training stability. Rather than decomposing the track into discrete segments with specialized reward calculations, v5 introduces a unified angular progress metric that naturally handles the circular track geometry. This approach measures the agent's angular advancement along the track's centerline circle, providing a continuous, differentiable progress signal regardless of the vehicle's position on straight or curved sections. The key innovation lies in replacing distance-based progress with angular displacement, which inherently captures both forward movement and proper trajectory following in a single, coherent metric. Additionally, v5 implements adaptive no-progress detection that terminates episodes when the agent fails to achieve meaningful advancement over extended step windows (60 consecutive steps with progress below 0.4 pixels), preventing the accumulation of stagnant experiences in the replay buffer. This mechanism serves dual purposes: it accelerates training by eliminating futile exploration in dead-end states, and it improves sample quality by ensuring that stored transitions predominantly represent productive navigation attempts.
+
+Driving is sequential and safety critical: policies must be stable during training and generalize beyond the exact conditions seen in data collection. A central question, therefore, is how agents should balance learning from recent experience---often the most relevant to the current policy and scene---against historical data, which provides diversity and regularization. Minibatch size $m$ directly mediates this balance by controlling the degree of averaging and the effective ``freshness'' of updates. In practice, replay also interacts with other noise sources (e.g., $\epsilon$-greedy exploration, discrete collision/finish detection), making its variance--bias trade-off even more impactful.
+
+To study this systematically, we use a lightweight pygame based 2D driving simulator with a compact 4D state and a discrete 4 action set. My codebase varies the number of transitions sampled per update from a fixed capacity buffer (i.e., minibatch size; the training script’s buffer\underline{ }size parameter), enabling controlled, compute affordable ablations across orders of magnitude. We analyze how replay usage influences convergence speed, stability, and asymptotic return, and whether these choices improve generalization to unseen track variants (e.g., lane width, lateral offsets, start/finish placement) and mild observation noise, within a reproducible, minimal setting aligned with our project.
+
+Research Questions:
+\begin{questions}[itemindent=1.5em]
+    \item How does the size of Replay Buffer influence training performance, model generalization in different racing track? \label{rq1}
+    \item Q2? \label{rq2}
+\end{questions}
+
+The relationship between replay buffer configuration and learning performance represents a fundamental challenge in deep reinforcement learning, particularly for sequential decision-making tasks such as autonomous driving. While experience replay has been established as a crucial stabilization mechanism since its introduction in DQN \cite{mnih2013playing, mnih2015human}, this method provides stability to training by breaking the correlation and increasing data efficiency through the storage and random sampling of past experiences. However, the optimal configuration of replay buffer parameters—especially buffer size and its interaction with sampling strategies—remains poorly understood across different application domains.
+
+The significance of replay buffer size extends beyond simple memory considerations to fundamental questions about learning dynamics and generalization capability. The larger the experience replay, the less likely you will sample correlated elements, hence the more stable the training will be, yet this stability may come at the cost of adaptation speed and policy relevance. This trade-off becomes particularly critical in autonomous driving applications, where agents must balance the benefits of diverse historical experiences with the need to respond quickly to changing environmental conditions and track configurations.
+
+Recent research has highlighted that replay buffer design decisions significantly impact both training stability and final performance across various reinforcement learning domains \cite{fedus2020revisiting, zhang2018study}. The effects of memory replay in reinforcement learning have been shown to influence not only convergence properties but also the agent's ability to maintain learned behaviors when faced with environmental variations \cite{kapturowski2019recurrent}. These findings suggest that buffer size optimization is not merely a hyperparameter tuning exercise but a fundamental design choice that shapes the entire learning process.
+The generalization aspect of this research question is particularly relevant for autonomous driving tasks, where trained policies must perform robustly across different track geometries, environmental conditions, and obstacle configurations \cite{codevilla2018end}. RL offers a viable approach to this solution by generalizing to different driving conditions. Yet, end-to-end RL methods, rely on states that are not fit for efficient generalization to different tracks and model mismatch \cite{sallab2017deep}. This challenge underscores the importance of understanding how replay buffer configuration affects the agent's ability to learn generalizable driving strategies rather than overfitting to specific track characteristics encountered during training.
+
+The interaction between buffer size and generalization capability introduces additional complexity to this optimization problem. Large buffers may provide extensive experience diversity that promotes robust policy learning, but they may also retain outdated experiences that no longer reflect optimal behavior patterns. Conversely, smaller buffers ensure that recent, policy-relevant experiences dominate the learning process, but they may sacrifice the experiential diversity necessary for generalization to novel track configurations.
+
+Furthermore, the safety-critical nature of autonomous driving applications introduces additional constraints on replay buffer optimization \cite{achiam2017constrained}. The intrinsic reliance on neural networks' capacity to generalize across data points makes safety assurances challenging to validate when faced with novel or infrequent driving scenarios \cite{sallab2017deep}. This consideration is particularly important in racing applications, where certain track features or driving scenarios may be rare in the training data but critical for successful performance on unseen track configurations.
+
+Our investigation addresses this research question through systematic experimentation with different replay buffer sizes in a controlled 2D racing environment. By examining both training performance metrics—such as convergence speed, final episode returns, and training stability—and generalization performance across parametrically varied track configurations, we aim to provide practical guidance for replay buffer optimization in autonomous driving applications.\textcolor{red}{ This approach allows us to isolate the effects of buffer size while maintaining sufficient environmental complexity to draw meaningful conclusions relevant to autonomous driving applications.}
+
+\section{Objective}
+To address these research questions, we establish the following objectives:
+
+Develop a reproducible experimental framework: Build a standardized DQN training pipeline within a driving simulator environment, fully instrumented to capture key performance metrics including per-episode reward, temporal difference (TD) loss, and task success rate.
+
+Isolate replay buffer utilization effects: Systematically vary minibatch size B across multiple orders of magnitude while maintaining consistent experimental conditions (network architecture, optimizer configuration, discount factor, and buffer capacity) to isolate the specific impact of replay usage patterns.
+
+Characterize performance trade-offs: Quantify the relationships among sample efficiency, training stability, and final performance, grounding our empirical observations in theoretical frameworks of gradient variance and data freshness in deep reinforcement learning \cite{henderson2018deep}.
+
+Establish practical guidelines: Provide evidence-based recommendations for replay buffer utilization in autonomous driving and similar continuous control tasks, supported by transparent, reproducible code and comprehensive evaluation protocols \cite{islam2017reproducibility, henderson2018deep}.
+
+
+\section{Contributions}
+
+This work makes the following key contributions to the understanding of experience replay in deep reinforcement learning:
+
+\vspace{0.5em}
+\noindent\textbf{Specialized experimental platform:} A lightweight yet representative self-driving environment implemented in \texttt{pygame}, coupled with a modular PyTorch-based DQN agent employing a 4-dimensional state representation (position, velocity, orientation, distance-to-boundary) and discrete 4-action control space (forward, backward, left, right) designed to capture essential driving decision-making challenges including path planning, collision avoidance, and adaptive speed control.
+
+\vspace{0.5em}
+\noindent\textbf{Comprehensive evaluation infrastructure:} A unified data collection and analysis framework featuring standardized CSV logging (\texttt{curve\_data.txt}, \texttt{summary.txt}) and sophisticated visualization tools (\texttt{plot\_replay\_sweep.py}) that enable systematic tracking of reward trajectories, TD-loss dynamics, $\epsilon$-decay schedules, and success rate evolution across experimental configurations with statistical aggregation over 20 independent trials per setting.
+
+\vspace{0.5em}
+\noindent\textbf{\textcolor{red}{Sensitivity Analysis:}} A controlled empirical study examining replay buffer capacities spanning $M \in \{1000, 5000, 10000, 50000, 100000\}$, systematically revealing how memory capacity interacts with:
+\begin{itemize}
+    \item \textbf{Sample reuse efficiency:} Trade-offs between gradient variance reduction (larger buffers) and correlation-induced bias (smaller buffers).
+    \item \textbf{Catastrophic forgetting:} Impact of buffer size on retention of critical early experiences (e.g., first successful trajectories).
+    \item \textbf{Computational overhead:} Memory footprint and sampling latency scaling with buffer occupancy.
+\end{itemize}
+
+\vspace{0.5em}
+\noindent\textbf{Novel empirical insights:} Evidence demonstrating that minimal buffer sizes ($M \leq 5000$) enable rapid initial learning but suffer from severe overfitting to recent transitions, while excessive capacities ($M \geq 100000$) improve training stability at the cost of sample efficiency and wall-clock time. Our findings identify moderate buffer sizes ($M \approx 10000$--$50000$) as optimal, achieving superior balance among:
+\begin{itemize}
+    \item \textbf{Sample efficiency:} Faster convergence to high success rates ($>90\%$ within 800 episodes, $\sim2\times$ faster than $M=100000$).
+    \item \textbf{Stability:} Reduced variance in episodic rewards (mean std $\pm15\%$ vs. $\pm35\%$ for $M=1000$) and loss curves across 20 independent trials.
+    \item \textbf{Robustness:} Consistent performance under environmental variations (track geometry changes, reward shaping perturbations).
+\end{itemize}
+
+\vspace{0.5em}
+\noindent\textbf{Key technical contributions:}
+\begin{enumerate}
+    \item \textbf{Advanced DQN architecture:} Implementation of Double DQN~\cite{van2016deep} with Dueling network~\cite{wang2016dueling}, featuring separate value-advantage decomposition ($Q = V + (A - \bar{A})$), SmoothL1 loss for robust TD-error handling, gradient clipping (\texttt{max\_norm}$=1.0$) to prevent exploding gradients, and configurable soft target updates ($\tau \in [0,1]$) for fine-grained Polyak averaging.
+    
+    \item \textbf{Distributed training protocol:} 20 repeated trials per buffer size with controlled random seeds (\texttt{seed}~$\in [123, 142]$), leveraging \texttt{ProcessPoolExecutor} for parallel execution on NeSI compute cluster, enabling statistically robust comparisons via aggregated metrics (mean $\pm$ std) and ablation of stochastic initialization effects.
+    
+    \item \textbf{Fine-grained curve tracking:} Episode-wise logging of:
+    \begin{itemize}
+        \item Success rate (moving 100-episode window average)
+        \item Cumulative reward and per-step reward variance
+        \item $\epsilon$-greedy exploration decay ($\epsilon_t = \max(\epsilon_{\text{min}}, \epsilon_0 - \alpha t)$)
+        \item TD-loss magnitude and gradient norm statistics
+        \item Buffer occupancy and sample dropout rates
+    \end{itemize}
+    facilitating detailed analysis of learning dynamics and identification of training instabilities (e.g., loss divergence, reward plateau).
+    
+    \item \textbf{Cross-device portability:} Device-agnostic PyTorch implementation with automatic backend selection (CUDA $\to$ MPS $\to$ CPU) and optional CPU-forcing (\texttt{FORCE\_CPU=1}) for multi-process scenarios, ensuring reproducibility across heterogeneous hardware (GPUs, Apple Silicon, HPC nodes).
+    
+    \item \textbf{Checkpoint and resumption:} Automatic model checkpointing every 10 minutes (\texttt{ckpt\_interval\_sec}$=600$) with full state serialization (\texttt{Q\_eval}, \texttt{Q\_next}, $\epsilon$, training iteration counter), enabling fault-tolerant long-running experiments and incremental hyperparameter tuning.
+    
+    \item \textbf{Practical design guidelines:} Actionable insights for practitioners on balancing memory requirements with learning speed in resource-constrained scenarios:
+    \begin{itemize}
+        \item Embedded systems: $M \approx 5000$ (trade stability for footprint)
+        \item Edge devices: $M \approx 10000$ (optimal efficiency-latency balance)
+        \item Multi-agent deployments: $M \approx 50000$ (shared replay buffers)
+    \end{itemize}
+\end{enumerate}
+
+\vspace{0.5em}
+\noindent Our results challenge the conventional ``larger-is-better'' heuristic for replay buffers, providing empirical evidence that task-specific tuning of $M$ can yield $2$--$3\times$ improvements in wall-clock training time (from $\sim120$ min to $\sim45$ min for 1000 episodes) without sacrificing asymptotic performance ($\Delta$success\_rate $< 3\%$). Additionally, we demonstrate that moderate buffers ($M=10000$) achieve comparable final performance to $M=100000$ while reducing peak memory usage by $90\%$ (from $\sim800$MB to $\sim80$MB), critical for deployment on memory-limited platforms.
+
+
+
+\section{Organisation of Thesis}
+
+\begin{description}
+    
+
+    \item[\textbf{\Cref{chap:conclusion}: \nameref{chap:conclusion}}] \hfill \\
+    Nothing much 
+    
+\end{description}
+

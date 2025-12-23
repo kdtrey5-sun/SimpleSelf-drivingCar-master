@@ -1,0 +1,169 @@
+\chapter{Background}
+\section{Reinforcement Learning Fundamentals}
+
+\subsection{Markov Decision Process and Bellman Equation}
+
+Reinforcement learning (RL) provides a framework for teaching agents to make decisions through trial and error~\cite{sutton2018reinforcement}. The core mathematical model is the Markov Decision Process (MDP), defined by five components: states ($S$), actions ($A$), transition probabilities ($P$), rewards ($R$), and a discount factor ($\gamma$).
+
+The agent observes a state, chooses an action, receives a reward, and moves to a new state. The Markov property means the next state depends only on the current state and action, not on past history. While real systems may violate this assumption, it enables practical algorithms and works well in many applications.\textbf{}
+
+Each interaction between the agent and environment produces an \textit{experience tuple} $(s, a, r, s', \text{done})$, where:
+\begin{itemize}
+    \item $s$ is the current state before taking action
+    \item $a$ is the action selected by the agent
+    \item $r$ is the immediate reward received
+    \item $s'$ is the next state after taking action $a$
+    \item $\text{done}$ is a boolean flag indicating whether $s'$ is a terminal state
+\end{itemize}
+This tuple captures all information needed to evaluate the quality of an action. The terminal flag $\text{done}$ is crucial: when true, it signals that the episode has ended (e.g., the car crashed or reached the goal), so no future rewards follow from $s'$. In the Bellman equation, this means $Q(s', a') = 0$ for terminal states. These tuples form the basic units of experience that can be stored and reused for learning, as we will see in experience replay mechanisms.
+
+The agent's goal is to learn a policy $\pi(a|s)$---a rule for selecting actions---that maximizes total discounted rewards: $\sum \gamma^t r_t$. The discount factor $\gamma$ (between 0 and 1) controls how much the agent values future rewards. A value near 1 (like 0.99) makes the agent plan far ahead, while smaller values create short-sighted behavior.
+
+The action-value function $Q(s,a)$ estimates expected total reward when taking action $a$ in state $s$ and following policy $\pi$ afterward. The optimal Q-function satisfies the Bellman equation:
+
+\begin{equation}
+Q^*(s, a) = \mathbb{E}[r + \gamma \cdot \max_{a'} Q^*(s', a')]
+\end{equation}
+
+This equation says the value of an action equals immediate reward plus the discounted best value from the next state. This turns the decision problem into a fixed-point equation that can be solved through repeated updates.
+
+When states and actions are discrete and few, we can store Q-values in a table and compute exact solutions. However, for large or continuous state spaces (like images), we need function approximation~\cite{thrun1993issues,lecun2015deep}---representing $Q(s,a)$ with a neural network $Q(s,a;\theta)$ that can generalize across similar states.
+
+
+\subsection{Q-Learning and Temporal Difference Methods}
+
+Temporal-difference (TD) learning~\cite{tesauro1995temporal} combines two ideas: using current estimates to improve themselves (like dynamic programming) and learning from sampled experience (like Monte Carlo methods). The basic TD update is:
+
+\begin{equation}
+V(s) \leftarrow V(s) + \alpha \cdot [r + \gamma \cdot V(s') - V(s)]
+\end{equation}
+
+\noindent where $\alpha$ is the learning rate and the bracketed term is the TD error. Unlike methods requiring complete episodes, TD updates after each step, enabling online learning.
+
+Q-learning extends this to action-values:
+
+\begin{equation}
+Q(s, a) \leftarrow Q(s, a) + \alpha \cdot [r + \gamma \cdot \max_{a'} Q(s', a') - Q(s, a)]
+\end{equation}
+
+The key feature is off-policy learning: Q-learning learns the optimal policy even when the agent explores randomly. This separates exploration (generating diverse experience) from exploitation (improving the policy).
+
+The exploration-exploitation trade-off is central to RL~\cite{ladosz2022exploration}. Always choosing the best-known action (exploitation) risks missing better options. Always exploring randomly wastes learned knowledge. The $\epsilon$-greedy strategy balances both: with probability $\epsilon$, choose randomly; otherwise, choose the best action. Decreasing $\epsilon$ over time (e.g., from 1.0 to 0.05) implements a ``explore early, exploit later'' approach.
+
+For tabular Q-learning with proper learning rates and sufficient exploration, convergence to optimal $Q^*$ is guaranteed. However, using neural networks breaks these guarantees and introduces instability: (1) consecutive samples are correlated, violating gradient descent assumptions; (2) the training target depends on parameters being updated, creating a moving target; (3) small changes can drastically alter the policy.
+
+Deep Q-Networks (DQN) solve these problems with two techniques. Experience replay~\cite{lin1992self} stores transitions in a buffer and samples random batches for training. This breaks correlations, enables reusing each experience multiple times, and stabilizes learning. Target networks maintain a separate copy of parameters for computing targets, updated slowly every few thousand steps. This provides stable targets and reduces oscillations.
+
+Double DQN~\cite{van2016deep} addresses overestimation bias. Standard Q-learning uses the same network to both select and evaluate the best next action, causing systematic overestimation. Double DQN uses the online network to select actions and the target network to evaluate them, significantly reducing bias.
+
+Dueling architectures~\cite{wang2016dueling} split $Q(s,a)$ into state value $V(s)$ and action advantage $A(s,a)$. This helps when action choice matters little in some states---the network can learn a good state value shared across actions, focusing its capacity on learning advantages where actions differ meaningfully.
+
+These innovations---experience replay, target networks, Double DQN, and dueling---enable stable learning in complex environments. While theoretical guarantees from tabular methods no longer apply, these techniques have proven effective across diverse applications from game playing to robot control.
+
+\section{Deep Q-Network and Algorithmic Extensions}
+
+\subsection{DQN (Deep Q-Network)}
+
+Deep Q-Network (DQN)~\cite{mnih2015human} extends Q-learning to high-dimensional state spaces by using neural networks to approximate the action-value function $Q(s,a;\theta)$. This approach enables learning from raw sensory inputs like images, which would be impossible with tabular methods due to the exponential growth of state-action pairs.
+
+The core DQN algorithm addresses two fundamental instabilities that arise when combining Q-learning with function approximation~\cite{mnih2013playing}. First, sequential experience collected from environment interactions is highly correlated. Training on consecutive samples $(s_t, a_t, r_t, s_{t+1})$ violates the independence assumption underlying stochastic gradient descent, causing the network to overfit recent experiences and forget earlier learning---a problem known as catastrophic interference.
+
+Experience replay solves this by storing transitions in a replay buffer and sampling random mini-batches for training. Each transition $(s, a, r, s', \text{done})$ is stored when it occurs and can be reused multiple times in gradient updates. This breaks temporal correlations, stabilizes learning, and improves sample efficiency by allowing the agent to learn from the same experience multiple times. The replay buffer operates as a fixed-size queue: once capacity is reached, old transitions are discarded (FIFO) to make room for new ones.
+
+The second instability comes from the TD target $y = r + \gamma \cdot \max_{a'} Q(s', a'; \theta)$. Because the same network parameters $\theta$ appear in both the prediction $Q(s,a;\theta)$ and the target, updates can cause rapid oscillations. Small changes to $Q$ can drastically alter the target values, creating a moving goalpost that prevents convergence.
+
+Target networks address this by maintaining a separate copy of parameters $\theta^-$ used only for computing targets. The target network is updated infrequently (every $C$ steps) by copying the online network's weights, or gradually via soft updates: $\theta^- \leftarrow \tau \cdot \theta + (1-\tau) \cdot \theta^-$. This provides stable targets over short timescales, reducing oscillations and improving convergence reliability.
+
+The DQN training loop alternates between two phases. During interaction, the agent selects actions using $\epsilon$-greedy exploration and stores transitions in the replay buffer. During learning, random mini-batches are sampled from the buffer, and the network is updated via gradient descent on the Huber loss:
+
+\begin{equation}
+\mathcal{L}(\theta) = 
+\begin{cases}
+\frac{1}{2} \delta_t^2, & \text{if } |\delta_t| < 1 \\
+|\delta_t| - \frac{1}{2}, & \text{otherwise}
+\end{cases}
+\end{equation}
+
+\noindent where
+\begin{equation}
+\delta_t = r + \gamma \max_{a'} Q(s', a'; \theta^{-}) - Q(s, a; \theta)
+\end{equation}
+
+This loss function (also known as SmoothL1Loss) is more robust to outliers than mean squared error, reducing sensitivity to large TD errors. Gradient clipping further stabilizes training by preventing exploding gradients.
+\subsection{Double Dueling DQN}
+
+While standard DQN achieves stable learning, it suffers from systematic overestimation bias. The $\max$ operator in the target computation selects and evaluates actions using the same network, amplifying approximation errors. When multiple actions have similar but noisy Q-values, the $\max$ consistently picks the action with the highest noise, leading to overoptimistic value estimates that propagate through the Bellman updates.
+
+Double DQN decouples action selection from value estimation. The online network selects the best action: $a^* = \arg\max_{a'} Q(s', a'; \theta)$. The target network then evaluates that action's value: $Q(s', a^*; \theta^-)$. This two-step process prevents the same approximation errors from affecting both selection and evaluation, significantly reducing overestimation. The modified target becomes:
+
+\begin{equation}
+y = r + \gamma \cdot Q(s', \arg\max_{a'} Q(s',a';\theta); \theta^-)
+\end{equation}
+
+Empirical studies show Double DQN reduces value overestimation by 30--50\% in complex environments, leading to more reliable policies and faster convergence.
+
+Dueling architectures further improve learning efficiency by decomposing the Q-function into state value and action advantage:
+
+\begin{equation}
+Q(s,a) = V(s) + [A(s,a) - \frac{1}{|\mathcal{A}|}\sum_{a'} A(s,a')]
+\end{equation}
+
+The network splits after shared feature layers into two streams: a scalar value head $V(s)$ estimating how good it is to be in state $s$ regardless of action, and an advantage head $A(s,a)$ measuring the relative benefit of each action. The mean subtraction enforces identifiability---without it, $V$ and $A$ could trade off arbitrarily.
+
+This factorization accelerates learning in two ways. In states where action choice matters little (e.g., safe regions far from hazards), all advantage values are near zero, and learning focuses on improving the shared $V(s)$. This reduces redundancy compared to learning separate $Q(s,a)$ for each action. In states where actions differ significantly, the advantage stream captures these differences while still leveraging the shared state value.
+
+Combining Double DQN and Dueling architectures yields a robust algorithm that addresses overestimation bias while efficiently representing value functions across diverse state types. This combination, often called D3QN (Double Dueling Deep Q-Network), has become a standard baseline for value-based deep reinforcement learning, particularly in domains with discrete action spaces and complex state representations.
+
+\section{Key Techniques in Deep Reinforcement Learning}
+
+\subsection{Experience Replay: Buffer Design and Capacity Trade-offs}
+
+Experience replay is a critical technique that enables stable learning in deep reinforcement learning by breaking temporal correlations in sequential data. When an agent interacts with an environment, consecutive states are highly correlated---for example, the position at time $t+1$ is very close to the position at time $t$. Training directly on such correlated sequences causes the neural network to overfit recent experiences and forget earlier useful patterns.
+
+The replay buffer stores past transitions $(s, a, r, s', \text{done})$ in a fixed-size memory and samples random mini-batches during training. This randomization decorrelates training samples, allowing the network to learn from diverse experiences collected over many episodes. Each transition can be reused multiple times, improving sample efficiency---a crucial advantage when environment interactions are expensive.
+
+Buffer capacity presents a fundamental trade-off~\cite{fedus2020revisiting}. Small buffers (e.g., 1000 transitions) refresh quickly with recent data but discard potentially useful past experiences too soon. If the agent discovers a successful strategy, small buffers may overwrite those valuable transitions before the network can learn from them adequately. Large buffers (e.g., 100000 transitions) retain diverse experiences spanning many episodes, but they also preserve outdated data from early random exploration long after the policy has improved, diluting gradient signals during late-stage training.
+
+The optimal capacity depends on task characteristics. For tasks with stable dynamics and clear reward signals, larger buffers provide broader coverage. For tasks where the optimal strategy changes over time, smaller buffers adapt faster by discarding stale data. Empirical tuning is typically required: common starting points range from 10000 to 100000 transitions for moderately complex environments.
+
+Implementation uses FIFO (first-in-first-out) eviction: once capacity is reached, the oldest transition is discarded to make room for new data. Uniform random sampling ensures all stored experiences have equal probability of selection, though more advanced methods like prioritized replay~\cite{schaul2015prioritized} can weight important transitions higher.
+
+\subsection{Exploration: Epsilon-Greedy and Parameter Noise}
+
+Exploration is essential in reinforcement learning: without trying new actions, the agent cannot discover better strategies. Pure exploitation (always choosing the action with highest estimated value) risks missing superior alternatives. Pure exploration (random actions) wastes time on poor choices.
+
+$\epsilon$-greedy is the most common exploration strategy. With probability $\epsilon$ (epsilon), the agent selects a random action; otherwise, it chooses the greedy action $\arg\max_a Q(s,a)$. The exploration rate $\epsilon$ typically decays over time: starting at 1.0 (fully random) and decreasing to a small value like 0.05. This schedule implements ``optimism in the face of uncertainty'': early exploration builds broad knowledge of the environment, while later exploitation refines the policy based on learned values.
+
+The decay schedule matters significantly. Too fast decay causes premature convergence to suboptimal policies before sufficient exploration. Too slow decay wastes training time on random actions after the agent has already found good strategies. Linear decay ($\epsilon_t = \max(\epsilon_{\min}, \epsilon_0 - t \cdot \delta)$) is simple and widely used. Exponential decay and step decay are alternatives that adjust exploration tempo differently.
+
+An important subtlety: should $\epsilon$ decrease per environment step or per gradient update? If tied to updates (as in most implementations), larger batch sizes reduce update frequency, slowing $\epsilon$ decay and prolonging exploration. This creates an implicit coupling between batch size and exploration that can affect learning dynamics.
+
+Parameter noise~\cite{fortunato2018noisy} is an alternative exploration method that adds random perturbations directly to network weights rather than action selection. This induces consistent behavioral changes across an episode, potentially more effective than action-level randomness in environments with long-horizon dependencies. However, it is computationally more expensive and less commonly used than $\epsilon$-greedy in practice.
+
+\subsection{Engineering Best Practices: Gradient Clipping and Loss Functions}
+
+Deep reinforcement learning combines neural network optimization with temporal-difference learning, inheriting stability challenges from both domains. Several engineering techniques are essential for reliable training.
+
+Gradient clipping~\cite{pascanu2013difficulty} prevents exploding gradients. In early training, Q-values are poorly initialized and TD targets can be extremely large (e.g., when terminal rewards like +3000 or -500 suddenly appear). Computing loss against such targets produces huge gradients that destabilize learning. Clipping limits gradient magnitude to a maximum norm (e.g., 10): if $\|\nabla\|_2 > 10$, scale it down to $\|\nabla\|_2 = 10$. This allows training to proceed smoothly through early instability without diverging.
+
+Loss function choice matters. Mean squared error (MSE) is sensitive to outliers: a single large TD error dominates the gradient, potentially skewing updates. Huber loss (SmoothL1Loss) combines MSE for small errors with absolute loss for large errors:
+
+\begin{equation}
+L(x) = 
+\begin{cases}
+0.5 \cdot x^2 & \text{if } |x| \leq \delta \\
+\delta \cdot (|x| - 0.5 \cdot \delta) & \text{otherwise}
+\end{cases}
+\end{equation}
+
+where $\delta$ (typically 1.0) is the transition threshold. This reduces sensitivity to outliers while maintaining smooth gradients near zero, yielding more stable convergence in noisy environments.
+
+Learning rate selection requires balancing adaptation speed and stability. Too high (e.g., $10^{-3}$) causes oscillations and failure to converge. Too low (e.g., $10^{-6}$) learns extremely slowly. Typical values range from $10^{-4}$ to $5 \times 10^{-4}$ for DQN. Adaptive optimizers like Adam automatically adjust per-parameter learning rates, improving robustness across different network architectures.
+
+Target network update frequency also needs tuning. Updating too often (e.g., every step) defeats the purpose of stabilization. Updating too rarely (e.g., every 10000 steps) produces stale targets that lag behind the online network. Common choices are 1000--5000 steps, or soft updates every step with small coefficient $\tau \approx 0.005$, gradually blending online weights into the target network.
+
+Network architecture impacts learning efficiency. Deeper networks with more parameters can represent complex value functions but require more data and careful initialization. Simpler architectures (e.g., two hidden layers with 256 and 128 units) often suffice for moderately complex tasks and train more reliably. Activation functions like ReLU are standard, though alternatives like ELU can improve gradient flow in very deep networks.
+
+These engineering choices collectively determine whether deep RL training succeeds or fails~\cite{francois2018introduction}. While theoretical guarantees are limited with function approximation, these empirically validated practices have enabled successful applications across diverse domains from game playing to robotic control.
+
+

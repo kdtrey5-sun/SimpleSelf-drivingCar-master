@@ -48,7 +48,7 @@ BUFFER_SIZES = [100000, 50000, 10000, 5000, 1000]
 BATCH_SIZES = [512, 128, 64, 32, 4]
 
 # 每个 size 重复次数
-REPEATS = 3
+REPEATS = 50
 
 # Sweep 标签（会作为输出子目录名的一部分），可设为 None
 TAG = 'rb133k'
@@ -90,9 +90,9 @@ def run_v5_training(
     success_reward=3000,
     windowless=True,
     render=False,
-    output_curve='./v5_faster/v5_exp_data/curve_data_v5.txt',
-    output_summary='./v5_faster/v5_exp_data/summary_v5.txt',
-    output_log='./v5_faster/v5_exp_data/train_log_v5.txt',
+    output_curve='./v5_exp_data/curve_data_v5.txt',
+    output_summary='./v5_exp_data/summary_v5.txt',
+    output_log='./v5_exp_data/train_log_v5.txt',
     print_every=1,
     max_episodes=None,
     seed=None,
@@ -666,7 +666,7 @@ def sweep_worker(task):
 def sweep_replay_buffer_sizes(
     buffer_sizes,
     repeats=1,
-    base_output_dir='./v5_faster/v5_exp_data/replay_sweep',
+    base_output_dir='./v5_exp_data/chapter4',
     tag=None,
     shared_seed=123,
     **shared_kwargs,
@@ -758,13 +758,14 @@ def sweep_replay_buffer_sizes(
     return str(csv_path)
 
 
-if __name__ == '__main__':
-    # 如果同时配置了 BUFFER_SIZES 与 BATCH_SIZES，则进行二维网格 sweep
-    def sweep_replay_grid(
+# ==========================
+# Grid Sweep 函数（支持 Buffer × Batch 二维扫描）
+# ==========================
+def sweep_replay_grid(
         buffer_sizes,
         batch_sizes,
         repeats=1,
-        base_output_dir='./v5_faster/v5_exp_data/replay_grid',
+        base_output_dir='./v5_exp_data/chapter4',
         tag=None,
         shared_seed=123,
         **shared_kwargs,
@@ -867,51 +868,51 @@ if __name__ == '__main__':
         print(f"Grid sweep finished. Summary CSV: {csv_path}")
         return str(csv_path)
 
-    # ==========================
-    # RQ2 分析函数
-    # ==========================
+# ==========================
+# RQ2 分析函数
+# ==========================
+
+def analyze_rq2_robustness(csv_path: str, output_dir: str):
+    """
+    RQ2: Batch Size Sensitivity Analysis
     
-    def analyze_rq2_robustness(csv_path: str, output_dir: str):
-        """
-        RQ2: Batch Size Sensitivity Analysis
+    Analyzes how batch size moderates the effects of replay buffer size on DQN performance.
         
-        Analyzes how batch size moderates the effects of replay buffer size on DQN performance.
-        
-        Sub-questions:
-        - SRQ2.1: Performance trends consistency across batch sizes
-        - SRQ2.2: Interaction effects (batch size × buffer size)
-        """
-        import pandas as pd
-        import scipy.stats as stats
-        from scipy.stats import spearmanr, pearsonr
-        
-        print("\n" + "="*80)
-        print("RQ2: ROBUSTNESS ANALYSIS - BATCH SIZE SENSITIVITY")
-        print("="*80)
-        
-        # Load data
-        df = pd.read_csv(csv_path)
-        print(f"\n[Data] Loaded {len(df)} runs from {csv_path}")
-        print(f"[Data] Buffer sizes: {sorted(df['buffer_size'].unique())}")
-        print(f"[Data] Batch sizes: {sorted(df['batch_size'].unique())}")
-        print(f"[Data] Repeats per config: {df.groupby(['buffer_size', 'batch_size']).size().min()}")
-        
-        os.makedirs(output_dir, exist_ok=True)
-        
-        # Key metrics for analysis
-        metrics = ['success_rate', 'episodes_to_convergence', 'samples_to_convergence', 
-                   'avg_score', 'loss_variance_last100']
-        
-        results = {}
-        
-        # ===== SRQ2.1: Performance Trends Consistency =====
-        print("\n" + "-"*80)
-        print("SRQ2.1: Performance Trends Consistency Across Batch Sizes")
-        print("-"*80)
-        
-        srq21_results = {}
-        
-        for metric in metrics:
+    Sub-questions:
+    - SRQ2.1: Performance trends consistency across batch sizes
+    - SRQ2.2: Interaction effects (batch size × buffer size)
+    """
+    import pandas as pd
+    import scipy.stats as stats
+    from scipy.stats import spearmanr, pearsonr
+    
+    print("\n" + "="*80)
+    print("RQ2: ROBUSTNESS ANALYSIS - BATCH SIZE SENSITIVITY")
+    print("="*80)
+    
+    # Load data
+    df = pd.read_csv(csv_path)
+    print(f"\n[Data] Loaded {len(df)} runs from {csv_path}")
+    print(f"[Data] Buffer sizes: {sorted(df['buffer_size'].unique())}")
+    print(f"[Data] Batch sizes: {sorted(df['batch_size'].unique())}")
+    print(f"[Data] Repeats per config: {df.groupby(['buffer_size', 'batch_size']).size().min()}")
+    
+    os.makedirs(output_dir, exist_ok=True)
+    
+    # Key metrics for analysis
+    metrics = ['success_rate', 'episodes_to_convergence', 'samples_to_convergence', 
+               'avg_score', 'loss_variance_last100']
+    
+    results = {}
+    
+    # ===== SRQ2.1: Performance Trends Consistency =====
+    print("\n" + "-"*80)
+    print("SRQ2.1: Performance Trends Consistency Across Batch Sizes")
+    print("-"*80)
+    
+    srq21_results = {}
+    
+    for metric in metrics:
             print(f"\n[Metric: {metric}]")
             
             # Compute mean performance for each (buffer_size, batch_size) combination
@@ -950,17 +951,17 @@ if __name__ == '__main__':
                 'rank_correlations': rank_correlations,
                 'mean_spearman_rho': mean_rho
             }
-        
-        results['SRQ2.1'] = srq21_results
-        
-        # ===== SRQ2.2: Interaction Effects (Two-Way ANOVA) =====
-        print("\n" + "-"*80)
-        print("SRQ2.2: Interaction Effects (Batch Size × Buffer Size)")
-        print("-"*80)
-        
-        srq22_results = {}
-        
-        try:
+    
+    results['SRQ2.1'] = srq21_results
+    
+    # ===== SRQ2.2: Interaction Effects (Two-Way ANOVA) =====
+    print("\n" + "-"*80)
+    print("SRQ2.2: Interaction Effects (Batch Size × Buffer Size)")
+    print("-"*80)
+    
+    srq22_results = {}
+    
+    try:
             from scipy.stats import f_oneway
             
             for metric in metrics:
@@ -1072,19 +1073,19 @@ if __name__ == '__main__':
                     'partial_eta2_buffer': partial_eta2_buffer, 'partial_eta2_batch': partial_eta2_batch, 
                     'partial_eta2_interaction': partial_eta2_interaction,
                 }
-        
-        except Exception as e:
+    
+    except Exception as e:
             print(f"  ⚠️  ANOVA computation failed: {e}")
-        
-        results['SRQ2.2'] = srq22_results
-        
-        # ===== Summary Report =====
-        print("\n" + "="*80)
-        print("RQ2 SUMMARY")
-        print("="*80)
-        
-        print("\n[SRQ2.1: Consistency Check]")
-        for metric in metrics:
+    
+    results['SRQ2.2'] = srq22_results
+    
+    # ===== Summary Report =====
+    print("\n" + "="*80)
+    print("RQ2 SUMMARY")
+    print("="*80)
+    
+    print("\n[SRQ2.1: Consistency Check]")
+    for metric in metrics:
             if metric in srq21_results:
                 mean_rho = srq21_results[metric]['mean_spearman_rho']
                 if not np.isnan(mean_rho):
@@ -1094,11 +1095,11 @@ if __name__ == '__main__':
                         print(f"    → H2.1 SUPPORTED: Rankings preserved across batch sizes")
                     else:
                         print(f"    → H2.1 WEAKENED: Some rank changes observed")
-        
-        print("\n[SRQ2.2: Interaction Strength]")
-        interaction_small_count = 0
-        interaction_total_count = 0
-        for metric in metrics:
+    
+    print("\n[SRQ2.2: Interaction Strength]")
+    interaction_small_count = 0
+    interaction_total_count = 0
+    for metric in metrics:
             if metric in srq22_results:
                 eta2_int = srq22_results[metric]['eta2_interaction']
                 p_int = srq22_results[metric]['p_interaction']
@@ -1108,8 +1109,8 @@ if __name__ == '__main__':
                 interaction_total_count += 1
                 if eta2_int < 0.1:
                     interaction_small_count += 1
-        
-        if interaction_total_count > 0:
+    
+    if interaction_total_count > 0:
             support_rate = 100 * interaction_small_count / interaction_total_count
             print(f"\n  Overall: {interaction_small_count}/{interaction_total_count} metrics show weak interaction")
             print(f"  → H2.2 Support Rate: {support_rate:.1f}%")
@@ -1119,10 +1120,10 @@ if __name__ == '__main__':
                 print(f"  → MODERATE SUPPORT for H2.2: Mixed interaction patterns")
             else:
                 print(f"  → WEAK SUPPORT for H2.2: Significant interactions present")
-        
-        # Save results
-        results_path = os.path.join(output_dir, 'rq2_analysis_results.csv')
-        with open(results_path, 'w', newline='') as f:
+    
+    # Save results
+    results_path = os.path.join(output_dir, 'rq2_analysis_results.csv')
+    with open(results_path, 'w', newline='') as f:
             writer = csv.writer(f)
             writer.writerow(['Metric', 'Mean_Spearman_Rho', 'Eta2_Buffer', 'Eta2_Batch', 
                            'Eta2_Interaction', 'P_Interaction', 'H2.1_Supported', 'H2.2_Supported'])
@@ -1136,20 +1137,54 @@ if __name__ == '__main__':
                 h22 = 'YES' if not np.isnan(eta2_int) and eta2_int < 0.1 else 'NO'
                 writer.writerow([metric, f'{rho:.4f}', f'{eta2_buf:.4f}', f'{eta2_bat:.4f}',
                                f'{eta2_int:.4f}', f'{p_int:.4f}', h21, h22])
-        
-        print(f"\n[Output] Results saved to: {results_path}")
-        print("="*80 + "\n")
-        
-        return results
+    
+    print(f"\n[Output] Results saved to: {results_path}")
+    print("="*80 + "\n")
+    
+    return results
 
-    # 主入口
-    if BUFFER_SIZES and BATCH_SIZES:
-        print(f"[Config] Grid sizes={BUFFER_SIZES}, batches={BATCH_SIZES}, repeats={REPEATS}, tag={TAG}, seed={SHARED_SEED}")
+
+# ==========================
+# 主程序入口
+# ==========================
+if __name__ == '__main__':
+    print("[ENTRY] DQN_CAR_v5_Chapter4 __main__ block entered", flush=True)
+    import sys
+    print(f"[ENTRY] sys.argv = {sys.argv}", flush=True)
+
+    # 命令行位置参数：若传入，则把它们视为要运行的 buffer size 列表，覆盖默认 BUFFER_SIZES。
+    # 用法示例：python DQN_CAR_v5_Chapter4.py 100000 50000
+    cli_buffer_sizes = []
+    if len(sys.argv) > 1:
+        print(f"[CLI] Parsing {len(sys.argv) - 1} arguments...", flush=True)
+        for raw in sys.argv[1:]:
+            try:
+                cli_buffer_sizes.append(int(raw))
+            except Exception:
+                raise SystemExit(
+                    f"[FATAL] 无法解析 buffer size 参数: {raw}. "
+                    "请使用整数，例如: python DQN_CAR_v5_Chapter4.py 100000"
+                )
+        print(f"[CLI] Parsed buffer size args: {cli_buffer_sizes}", flush=True)
+
+    effective_buffer_sizes = cli_buffer_sizes if cli_buffer_sizes else list(BUFFER_SIZES)
+    
+    print(f"[Config] Effective buffer sizes: {effective_buffer_sizes}", flush=True)
+    print(f"[Config] Default batch sizes: {BATCH_SIZES}", flush=True)
+    print(f"[Config] Repeats: {REPEATS}", flush=True)
+    print(f"[Config] Tag: {TAG}", flush=True)
+    
+    if cli_buffer_sizes:
+        print(f"[CLI] Using CLI-specified buffer sizes (overriding defaults)")
+
+    if effective_buffer_sizes and BATCH_SIZES:
+        print(f"[Mode] Grid sweep: {len(effective_buffer_sizes)} buffer(s) × {len(BATCH_SIZES)} batch(es) × {REPEATS} reps = {len(effective_buffer_sizes) * len(BATCH_SIZES) * REPEATS} total runs")
+        print(f"[Start] Launching grid sweep...")
         csv_path = sweep_replay_grid(
-            buffer_sizes=BUFFER_SIZES,
+            buffer_sizes=effective_buffer_sizes,
             batch_sizes=BATCH_SIZES,
             repeats=REPEATS,
-            base_output_dir='./v5_faster/v5_exp_data/replay_grid',
+            base_output_dir='./v5_exp_data/chapter4',
             tag=TAG,
             shared_seed=SHARED_SEED,
             **TRAIN_KWARGS,
@@ -1166,12 +1201,12 @@ if __name__ == '__main__':
                 import traceback
                 traceback.print_exc()
         
-    elif BUFFER_SIZES:
-        print(f"[Config] Sweep sizes={BUFFER_SIZES}, repeats={REPEATS}, tag={TAG}, seed={SHARED_SEED}")
+    elif effective_buffer_sizes:
+        print(f"[Config] Sweep sizes={effective_buffer_sizes}, repeats={REPEATS}, tag={TAG}, seed={SHARED_SEED}")
         sweep_replay_buffer_sizes(
-            buffer_sizes=BUFFER_SIZES,
+            buffer_sizes=effective_buffer_sizes,
             repeats=REPEATS,
-            base_output_dir='./v5_faster/v5_exp_data/replay_sweep',
+            base_output_dir='./v5_exp_data/replay_sweep',
             tag=TAG,
             shared_seed=SHARED_SEED,
             **TRAIN_KWARGS,

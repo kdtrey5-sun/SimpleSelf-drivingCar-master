@@ -1,0 +1,80 @@
+#!/bin/bash -e
+#SBATCH --job-name=plot_chapter4
+#SBATCH --account=uoa04575
+#SBATCH --time=48:00:00
+#SBATCH --mem=8G
+#SBATCH --cpus-per-task=2
+#SBATCH --output=/nesi/project/uoa04575/SimpleSelf-drivingCar-master/v5_faster/logs/%x_%j.out
+#SBATCH --error=/nesi/project/uoa04575/SimpleSelf-drivingCar-master/v5_faster/logs/%x_%j.err
+
+# 用法: sbatch run_plot_chapter4.job <TAG> [METRICS]
+# 例如: sbatch run_plot_chapter4.job rb133k
+# 例如: sbatch run_plot_chapter4.job rb133k "success_rate avg_score episodes_to_convergence"
+# 若不传参数, 使用默认 TAG=rb133k, METRICS=默认指标
+
+module --force purge
+export PYTHONUNBUFFERED=1
+export MPLBACKEND=Agg
+
+TAG=${1:-rb133k}
+METRICS=${2:-}
+
+CODE_DIR=/nesi/project/uoa04575/SimpleSelf-drivingCar-master/v5_faster
+
+# Chapter 4 数据路径（grid sweep 结果）
+BASE_DIR=$CODE_DIR/v5_exp_data/chapter4
+CSV_FILE=$BASE_DIR/$TAG/grid_summary.csv
+OUTPUT_DIR=$BASE_DIR/$TAG/plot
+LOG_DIR=$CODE_DIR/logs
+mkdir -p "$LOG_DIR"
+
+# 激活 venv
+if [ -f $CODE_DIR/../venv/bin/activate ]; then
+  source $CODE_DIR/../venv/bin/activate
+  PYTHON=$CODE_DIR/../venv/bin/python
+else
+  echo "[FATAL] venv 不存在：$CODE_DIR/../venv" >&2
+  exit 1
+fi
+
+echo "===== Chapter 4 RQ2 Plot Job started at $(date) ====="
+echo "TAG=$TAG"
+echo "CSV_FILE=$CSV_FILE"
+echo "OUTPUT_DIR=$OUTPUT_DIR"
+
+# 检查 CSV 文件是否存在
+if [ ! -f "$CSV_FILE" ]; then
+  echo "[FATAL] CSV 文件不存在: $CSV_FILE" >&2
+  echo "请确保已运行 Chapter 4 实验并生成 grid_summary.csv" >&2
+  exit 1
+fi
+
+cd $CODE_DIR
+
+# 构建命令
+CMD=("$PYTHON" -u plot_chapter4.py --csv "$CSV_FILE" --output "$OUTPUT_DIR")
+if [ -n "$METRICS" ]; then
+  CMD+=(--metrics $METRICS)
+fi
+
+printf 'Running: %q ' "${CMD[@]}"; echo
+"${CMD[@]}"
+
+RET=$?
+if [ $RET -eq 0 ]; then
+  echo "[OK] Chapter 4 plotting finished successfully"
+  echo "     输出目录: $OUTPUT_DIR"
+  echo "     摘要文件: $OUTPUT_DIR/rq2_analysis_summary.txt"
+  echo ""
+  echo "生成的可视化文件："
+  echo "  - heatmap_*.png              (交互热力图)"
+  echo "  - interaction_lines_*.png    (交互线图)"
+  echo "  - ranking_consistency_*.png  (排名一致性)"
+  echo "  - effect_sizes_comparison.png (效应大小对比)"
+  echo "  - rq2_analysis_summary.txt    (统计分析摘要)"
+else
+  echo "[FAIL] Plotting failed with code $RET" >&2
+fi
+
+echo "===== Chapter 4 RQ2 Plot Job finished at $(date) ====="
+exit $RET
